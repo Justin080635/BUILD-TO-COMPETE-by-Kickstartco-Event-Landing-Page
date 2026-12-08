@@ -1,0 +1,415 @@
+{
+  "entities": {
+    "Registration": {
+      "title": "Conference Registration",
+      "description": "Private attendee registration record for Build to Compete with self-reported and automatic channel attribution.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[\\p{L}\\s\\-']{2,120}$" },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "whatsapp": { "type": "string", "minLength": 8, "maxLength": 16, "pattern": "^\\+[1-9][0-9]{6,14}$" },
+        "stage": { "type": "string", "enum": ["aspiring", "existing", "other"] },
+        "industry": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "challenge": { "type": "string", "minLength": 10, "maxLength": 300 },
+        "selfReportedSource": {
+          "type": "string",
+          "enum": [
+            "WhatsApp community or group",
+            "A friend or colleague",
+            "LinkedIn",
+            "Instagram",
+            "A speaker's network",
+            "Email",
+            "Other"
+          ]
+        },
+        "selfReportedOther": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "friendReferral": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "utm": { "type": "object" },
+        "referredBy": { "type": "string", "minLength": 0, "maxLength": 15 },
+        "referrer": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "landingPath": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "channel": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]{1,64}$" },
+        "ticketNumber": { "type": "string", "minLength": 15, "maxLength": 15, "pattern": "^BTC-2026-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$" },
+        "consentAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "attendance": { "type": "object" },
+        "emailStatus": { "type": "string", "enum": ["pending", "sent", "opened", "bounced"] },
+        "sequence": { "type": "string" },
+        "unsubscribed": { "type": "boolean" },
+        "unsubscribedAt": { "type": "string", "format": "date-time" },
+        "unsubscribeToken": { "type": "string", "minLength": 32, "maxLength": 128 }
+      },
+      "required": [
+        "name",
+        "email",
+        "whatsapp",
+        "stage",
+        "industry",
+        "challenge",
+        "selfReportedSource",
+        "selfReportedOther",
+        "friendReferral",
+        "utm",
+        "referredBy",
+        "referrer",
+        "landingPath",
+        "channel",
+        "ticketNumber",
+        "consentAt",
+        "createdAt",
+        "attendance",
+        "emailStatus",
+        "sequence"
+      ]
+    },
+    "PublicTicket": {
+      "title": "Public Attendee Ticket Pass",
+      "description": "Non-PII public pass record keyed by ticketNumber for uniqueness reservation and /ticket/{ticketNumber} rendering.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": { "type": "string", "minLength": 15, "maxLength": 15 },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "registrationId": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketNumber", "firstName", "registrationId", "createdAt"]
+    },
+    "ConfirmationResend": {
+      "title": "Confirmation Resend Request",
+      "description": "Request queued when an attendee or admin requests a confirmation or ticket resend.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "sent", "failed"] },
+        "type": { "type": "string", "enum": ["confirmation", "ticket"] }
+      },
+      "required": ["email", "requestedAt", "status"]
+    },
+    "ChannelVisitCounter": {
+      "title": "Daily Channel Visit & Form-Start Counter",
+      "description": "Aggregate anonymous daily counter per normalized attribution channel at visits/{day}/channels/{channel}.",
+      "type": "object",
+      "properties": {
+        "day": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "channel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "count": { "type": "integer" },
+        "formStarts": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["day", "channel", "count", "formStarts", "updatedAt"]
+    },
+    "FunnelEvent": {
+      "title": "Anonymous Funnel Event",
+      "description": "Write-only lightweight funnel telemetry event (form_started) linked to normalized attribution channel.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["form_started"] },
+        "day": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "channel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "utm": { "type": "object" },
+        "referredBy": { "type": "string", "minLength": 0, "maxLength": 15 },
+        "landingPath": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "day", "channel", "utm", "referredBy", "landingPath", "createdAt"]
+    },
+    "RegistrationStat": {
+      "title": "Non-PII Registration Analytics Mirror",
+      "description": "Aggregate analytics record without PII (no name, email, or WhatsApp) readable by Viewers for Overview & Channels charts.",
+      "type": "object",
+      "properties": {
+        "stage": { "type": "string", "enum": ["aspiring", "existing", "other"] },
+        "industry": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "channel": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]{1,64}$" },
+        "selfReportedSource": { "type": "string", "maxLength": 80 },
+        "referredBy": { "type": "string", "minLength": 0, "maxLength": 15 },
+        "attendance": { "type": "object" },
+        "emailStatus": { "type": "string", "enum": ["pending", "sent", "opened", "bounced"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "stage",
+        "industry",
+        "channel",
+        "selfReportedSource",
+        "referredBy",
+        "attendance",
+        "emailStatus",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "Authorized Admin Allowlist Entry",
+      "description": "Verified team emails, RBAC roles, invite status, optional expiry, last sign-in, and revocation watermark.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "role": { "type": "string", "enum": ["owner", "admin", "editor", "checkin", "viewer"] },
+        "status": { "type": "string", "enum": ["invited", "active", "revoked"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "lastSignInAt": { "type": "string", "format": "date-time" },
+        "revokedAtMs": { "type": "integer" },
+        "addedBy": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "status", "revokedAtMs", "addedBy", "createdAt", "updatedAt"]
+    },
+    "PublicSettings": {
+      "title": "Public Event Settings",
+      "description": "Live public configuration editable in /admin Settings without redeploying.",
+      "type": "object",
+      "properties": {
+        "whatsappCommunityUrl": { "type": "string", "maxLength": 500 },
+        "dateLabel": { "type": "string", "maxLength": 120 },
+        "timeLabel": { "type": "string", "maxLength": 120 },
+        "datesConfirmed": { "type": "boolean" },
+        "countdownTargetIso": { "type": "string", "maxLength": 64 },
+        "partners": { "type": "array" },
+        "registrationOpen": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "whatsappCommunityUrl",
+        "dateLabel",
+        "timeLabel",
+        "datesConfirmed",
+        "countdownTargetIso",
+        "partners",
+        "registrationOpen",
+        "updatedAt"
+      ]
+    },
+    "OperationsSettings": {
+      "title": "Admin Email & Security Operations Settings",
+      "description": "Owner/Admin operational configuration for email sender, reply-to, daily cap, and Owner-only global session revocation watermark.",
+      "type": "object",
+      "properties": {
+        "senderName": { "type": "string", "maxLength": 120 },
+        "replyToEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "dailyEmailCap": { "type": "integer" },
+        "sessionRevokedBeforeMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderName", "replyToEmail", "dailyEmailCap", "updatedAt"]
+    },
+    "EmailSequence": {
+      "title": "Email Sequence Configuration",
+      "description": "Editable metadata and purpose for Sequence A and Sequence B.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["A", "B"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 5, "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "active", "updatedBy", "updatedAt"]
+    },
+    "EmailLog": {
+      "title": "Attendee Email Dispatch Log",
+      "description": "Email delivery, open, click, and bounce tracking records.",
+      "type": "object",
+      "properties": {
+        "registrationId": { "type": "string", "maxLength": 64 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "sequence": { "type": "string", "maxLength": 24 },
+        "campaignId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "maxLength": 40 },
+        "channel": { "type": "string", "maxLength": 64 },
+        "stage": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["pending", "sent", "opened", "bounced", "failed"] },
+        "messageId": { "type": "string", "maxLength": 256 },
+        "error": { "type": "string", "maxLength": 500 },
+        "sentAt": { "type": "string", "format": "date-time" },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "clickedAt": { "type": "string", "format": "date-time" },
+        "bouncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "type", "status", "sentAt"]
+    },
+    "EmailEvent": {
+      "title": "Email Tracking Event",
+      "description": "Create-only public open/click telemetry event and organizer bounce/unsubscribe audit events.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["open", "click", "bounce", "unsubscribe"] },
+        "logId": { "type": "string", "maxLength": 128 },
+        "registrationId": { "type": "string", "maxLength": 64 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "sequence": { "type": "string", "maxLength": 24 },
+        "channel": { "type": "string", "maxLength": 64 },
+        "stage": { "type": "string", "maxLength": 32 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "logId", "createdAt"]
+    },
+    "EmailTemplate": {
+      "title": "Conference Email Template",
+      "description": "Editable block-based conference email templates.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "preheader": { "type": "string", "maxLength": 200 },
+        "blocks": { "type": "array" },
+        "html": { "type": "string", "maxLength": 92160 },
+        "text": { "type": "string", "maxLength": 40000 },
+        "sequence": { "type": "string", "enum": ["A", "B", "campaign"] },
+        "dayOffset": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 5, "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "subject", "preheader", "blocks", "html", "text", "sequence", "dayOffset", "active", "updatedBy", "updatedAt"]
+    },
+    "EmailQueueItem": {
+      "title": "Outbound Email Queue Item",
+      "description": "Scheduled outbound email dispatch queue with retry backoff.",
+      "type": "object",
+      "properties": {
+        "registrationId": { "type": "string", "maxLength": 64 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "sequence": { "type": "string", "maxLength": 24 },
+        "campaignId": { "type": "string", "maxLength": 128 },
+        "audienceLabel": { "type": "string", "maxLength": 120 },
+        "to": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sendAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "sending", "sent", "failed", "skipped"] },
+        "retries": { "type": "integer" },
+        "nextRetryAt": { "type": "string", "format": "date-time" },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 5, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "sentAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationId", "templateId", "to", "subject", "sendAt", "status", "retries", "createdBy", "createdAt"]
+    },
+    "UnsubscribeToken": {
+      "title": "One-Click Unsubscribe Verification Proof",
+      "description": "Write-only proof document verifying possession of a registrant's secret unsubscribeToken during unauthenticated one-click opt-out.",
+      "type": "object",
+      "properties": {
+        "registrationId": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationId", "createdAt"]
+    },
+    "AuditLogEntry": {
+      "title": "Immutable Admin Security Audit Log Entry",
+      "description": "Append-only security and team action audit trail.",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "format": "date-time" },
+        "adminEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "action": {
+          "type": "string",
+          "enum": [
+            "login",
+            "denied_login",
+            "export",
+            "resend",
+            "delete",
+            "template_edit",
+            "settings_change",
+            "campaign_send",
+            "reveal_pii",
+            "admin_change",
+            "team_invite",
+            "team_role_change",
+            "team_expiry_change",
+            "team_revoke",
+            "signout_everywhere"
+          ]
+        },
+        "target": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "ip": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "device": { "type": "string", "minLength": 0, "maxLength": 180 }
+      },
+      "required": ["timestamp", "adminEmail", "action", "target", "ip", "device"]
+    },
+    "LiveActivitySummary": {
+      "title": "Non-PII Live Activity Summary",
+      "description": "Optional public aggregate counter summary with zero personal data.",
+      "type": "object",
+      "properties": {
+        "recentCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recentCount", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Public create-only, one-click unsubscribe update via secret token, owner/admin/editor/checkin RBAC read/write attendee registration records."
+    },
+    "/registration_stats/{statId}": {
+      "schema": { "$ref": "#/entities/RegistrationStat" },
+      "description": "Non-PII analytics mirror readable by all team roles including Viewer."
+    },
+    "/tickets/{ticketNumber}": {
+      "schema": { "$ref": "#/entities/PublicTicket" },
+      "description": "Public single-get pass records; owner delete."
+    },
+    "/confirmation_resends/{resendId}": {
+      "schema": { "$ref": "#/entities/ConfirmationResend" },
+      "description": "Public create-only, email manager/admin/owner read/write resend requests."
+    },
+    "/visits/{day}/channels/{channel}": {
+      "schema": { "$ref": "#/entities/ChannelVisitCounter" },
+      "description": "Public atomic +1 counter per channel/day; owner/admin/viewer read."
+    },
+    "/funnel_events/{eventId}": {
+      "schema": { "$ref": "#/entities/FunnelEvent" },
+      "description": "Public create-only funnel events; owner/admin/viewer read."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Owner-managed team allowlist, roles, invite status, optional expiry, last sign-in, and revocation watermark."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PublicSettings" },
+      "description": "Live public configuration (owner/admin editable) and private operations config."
+    },
+    "/emailSequences/{sequenceId}": {
+      "schema": { "$ref": "#/entities/EmailSequence" },
+      "description": "Editable sequence metadata for Sequence A and Sequence B."
+    },
+    "/email_logs/{logId}": {
+      "schema": { "$ref": "#/entities/EmailLog" },
+      "description": "Email manager/admin/owner email delivery, open, click, and bounce history."
+    },
+    "/email_events/{eventId}": {
+      "schema": { "$ref": "#/entities/EmailEvent" },
+      "description": "Create-only public tracking events (opens/clicks) readable only by Email manager/admin/owner."
+    },
+    "/emailTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/EmailTemplate" },
+      "description": "Email manager/admin/owner block-based email templates."
+    },
+    "/emailQueue/{queueId}": {
+      "schema": { "$ref": "#/entities/EmailQueueItem" },
+      "description": "Email manager/admin/owner outbound email queue."
+    },
+    "/unsubscribeTokens/{token}": {
+      "schema": { "$ref": "#/entities/UnsubscribeToken" },
+      "description": "Write-only proof documents for unauthenticated one-click unsubscribe."
+    },
+    "/auditLog/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Append-only, read-only security and team access audit log."
+    },
+    "/liveActivity/{activityId}": {
+      "schema": { "$ref": "#/entities/LiveActivitySummary" },
+      "description": "Aggregate non-PII live registration counters."
+    }
+  }
+}

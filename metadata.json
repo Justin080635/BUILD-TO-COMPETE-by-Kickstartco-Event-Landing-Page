@@ -1,0 +1,8 @@
+{
+  "name": "Build to Compete — Kickstartco",
+  "description": "A free virtual three-day business conference on the anatomy of building a business in saturated markets. December 14–16, 2026.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

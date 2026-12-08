@@ -1,0 +1,799 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && callerEmail() == 'kickstartcong@gmail.com';
+    }
+
+    function isActiveAdminData(data) {
+      return (!('status' in data) || data.status in ['invited', 'active'])
+        && (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt > request.time);
+    }
+
+    function hasAdminDoc() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(callerEmail()));
+    }
+
+    function adminDoc() {
+      return get(/databases/$(database)/documents/admins/$(callerEmail())).data;
+    }
+
+    function isAdminDocActive() {
+      return hasAdminDoc() && isActiveAdminData(adminDoc());
+    }
+
+    function hasCustomAdminClaim() {
+      return isVerifiedUser()
+        && ('admin' in request.auth.token)
+        && request.auth.token.admin == true;
+    }
+
+    function notRevokedInFirestore() {
+      return !hasAdminDoc() || isActiveAdminData(adminDoc());
+    }
+
+    function hasRoleClaim(roles) {
+      return hasCustomAdminClaim()
+        && notRevokedInFirestore()
+        && (
+          ('role' in request.auth.token && request.auth.token.role in roles)
+          || (!('role' in request.auth.token) && 'owner' in roles)
+        );
+    }
+
+    function hasDocRole(roles) {
+      return isAdminDocActive() && (adminDoc().role in roles);
+    }
+
+    function isOwner() {
+      return isBootstrappedAdmin()
+        || hasRoleClaim(['owner'])
+        || hasDocRole(['owner']);
+    }
+
+    function isOwnerOrAdmin() {
+      return isOwner()
+        || hasRoleClaim(['owner', 'admin'])
+        || hasDocRole(['owner', 'admin']);
+    }
+
+    function isEmailManagerOrAbove() {
+      return isOwnerOrAdmin()
+        || hasRoleClaim(['owner', 'admin', 'editor'])
+        || hasDocRole(['owner', 'admin', 'editor']);
+    }
+
+    function isCheckinRole() {
+      return hasRoleClaim(['checkin'])
+        || hasDocRole(['checkin']);
+    }
+
+    function isViewerRole() {
+      return hasRoleClaim(['viewer'])
+        || hasDocRole(['viewer']);
+    }
+
+    function isNonViewerTeamMember() {
+      return isEmailManagerOrAbove() || isCheckinRole();
+    }
+
+    function isAnyTeamMember() {
+      return isNonViewerTeamMember() || isViewerRole();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRegistrationId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidTicketNumber(ticketNumber) {
+      return ticketNumber is string
+        && ticketNumber.size() == 15
+        && ticketNumber.matches('^BTC-2026-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$');
+    }
+
+    function isValidDay(day) {
+      return day is string
+        && day.size() == 10
+        && day.matches('^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isValidChannel(channel) {
+      return channel is string
+        && channel.size() >= 1
+        && channel.size() <= 64
+        && channel.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUtm(utm) {
+      return utm is map
+        && utm.keys().hasAll(['source', 'medium', 'campaign'])
+        && utm.keys().hasOnly(['source', 'medium', 'campaign'])
+        && utm.source is string && utm.source.size() <= 200
+        && utm.medium is string && utm.medium.size() <= 200
+        && utm.campaign is string && utm.campaign.size() <= 200;
+    }
+
+    function isValidAttendance(attendance) {
+      return attendance is map
+        && attendance.keys().hasAll(['day1', 'day2', 'day3'])
+        && attendance.keys().hasOnly(['day1', 'day2', 'day3'])
+        && attendance.day1 is bool
+        && attendance.day2 is bool
+        && attendance.day3 is bool;
+    }
+
+    function isValidInitialAttendance(attendance) {
+      return isValidAttendance(attendance)
+        && attendance.day1 == false
+        && attendance.day2 == false
+        && attendance.day3 == false;
+    }
+
+    function isValidSelfReportedSource(val) {
+      return val is string
+        && val in [
+          'WhatsApp community or group',
+          'A friend or colleague',
+          'LinkedIn',
+          'Instagram',
+          "A speaker's network",
+          'Email',
+          'Other'
+        ];
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll([
+          'name',
+          'email',
+          'whatsapp',
+          'stage',
+          'industry',
+          'challenge',
+          'selfReportedSource',
+          'selfReportedOther',
+          'friendReferral',
+          'utm',
+          'referredBy',
+          'referrer',
+          'landingPath',
+          'channel',
+          'ticketNumber',
+          'consentAt',
+          'createdAt',
+          'attendance',
+          'emailStatus',
+          'sequence'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'email',
+          'whatsapp',
+          'stage',
+          'industry',
+          'challenge',
+          'selfReportedSource',
+          'selfReportedOther',
+          'friendReferral',
+          'utm',
+          'referredBy',
+          'referrer',
+          'landingPath',
+          'channel',
+          'ticketNumber',
+          'consentAt',
+          'createdAt',
+          'attendance',
+          'emailStatus',
+          'sequence',
+          'unsubscribed',
+          'unsubscribedAt',
+          'unsubscribeToken'
+        ])
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.name.matches("^[\\p{L}\\s\\-']{2,120}$")
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 254
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && data.whatsapp is string
+        && data.whatsapp.size() >= 8
+        && data.whatsapp.size() <= 16
+        && data.whatsapp.matches('^\\+[1-9][0-9]{6,14}$')
+        && data.stage is string
+        && data.stage in ['aspiring', 'existing', 'other']
+        && data.industry is string
+        && data.industry.size() >= 2
+        && data.industry.size() <= 80
+        && data.challenge is string
+        && data.challenge.size() >= 10
+        && data.challenge.size() <= 300
+        && isValidSelfReportedSource(data.selfReportedSource)
+        && data.selfReportedOther is string
+        && data.selfReportedOther.size() <= 80
+        && (
+          (data.selfReportedSource == 'Other' && data.selfReportedOther.size() >= 2)
+          || (data.selfReportedSource != 'Other' && data.selfReportedOther == '')
+        )
+        && data.friendReferral is string
+        && data.friendReferral.size() <= 120
+        && (data.selfReportedSource == 'A friend or colleague' || data.friendReferral == '')
+        && isValidUtm(data.utm)
+        && data.referredBy is string
+        && data.referredBy.size() <= 15
+        && (data.referredBy == '' || (isValidTicketNumber(data.referredBy) && data.referredBy != data.ticketNumber))
+        && data.referrer is string
+        && data.referrer.size() <= 500
+        && data.landingPath is string
+        && data.landingPath.size() <= 300
+        && isValidChannel(data.channel)
+        && isValidTicketNumber(data.ticketNumber)
+        && data.consentAt is timestamp
+        && data.createdAt is timestamp
+        && isValidAttendance(data.attendance)
+        && data.emailStatus is string
+        && data.emailStatus in ['pending', 'sent', 'opened', 'bounced']
+        && data.sequence is string
+        && data.sequence.size() >= 1
+        && data.sequence.size() <= 16
+        && (!('unsubscribed' in data) || data.unsubscribed is bool)
+        && (!('unsubscribedAt' in data) || data.unsubscribedAt == null || data.unsubscribedAt is timestamp)
+        && (!('unsubscribeToken' in data) || (data.unsubscribeToken is string && data.unsubscribeToken.size() >= 32 && data.unsubscribeToken.size() <= 128 && data.unsubscribeToken.matches('^[a-zA-Z0-9_\\-]+$')));
+    }
+
+    function isValidPublicRegistrationCreate(data) {
+      return isValidRegistration(data)
+        && data.consentAt == request.time
+        && data.createdAt == request.time
+        && isValidInitialAttendance(data.attendance)
+        && data.emailStatus == 'pending'
+        && data.sequence == 'A'
+        && (!('unsubscribed' in data) || data.unsubscribed == false)
+        && (!('unsubscribedAt' in data) || data.unsubscribedAt == null);
+    }
+
+    function isValidRegistrationStat(data) {
+      return data.keys().hasAll([
+          'stage',
+          'industry',
+          'channel',
+          'selfReportedSource',
+          'referredBy',
+          'attendance',
+          'emailStatus',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'stage',
+          'industry',
+          'channel',
+          'selfReportedSource',
+          'referredBy',
+          'attendance',
+          'emailStatus',
+          'createdAt'
+        ])
+        && data.stage is string && data.stage in ['aspiring', 'existing', 'other']
+        && data.industry is string && data.industry.size() >= 2 && data.industry.size() <= 80
+        && isValidChannel(data.channel)
+        && isValidSelfReportedSource(data.selfReportedSource)
+        && data.referredBy is string && data.referredBy.size() <= 15
+        && isValidAttendance(data.attendance)
+        && data.emailStatus is string && data.emailStatus in ['pending', 'sent', 'opened', 'bounced']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicTicket(data) {
+      return data.keys().hasAll(['ticketNumber', 'firstName', 'registrationId', 'createdAt'])
+        && data.keys().hasOnly(['ticketNumber', 'firstName', 'registrationId', 'createdAt'])
+        && isValidTicketNumber(data.ticketNumber)
+        && data.firstName is string
+        && data.firstName.size() >= 1
+        && data.firstName.size() <= 60
+        && data.firstName.matches("^[\\p{L}\\-']{1,60}$")
+        && isValidRegistrationId(data.registrationId)
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidConfirmationResend(data) {
+      return data.keys().hasAll(['email', 'requestedAt', 'status'])
+        && data.keys().hasOnly(['email', 'requestedAt', 'status', 'type', 'ticketNumber', 'registrationId'])
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 254
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && (!('type' in data) || (data.type is string && data.type in ['confirmation', 'ticket']))
+        && (!('ticketNumber' in data) || (data.ticketNumber is string && data.ticketNumber.size() <= 15))
+        && (!('registrationId' in data) || (data.registrationId is string && data.registrationId.size() <= 64))
+        && data.requestedAt is timestamp
+        && data.requestedAt == request.time
+        && data.status is string
+        && data.status in ['pending', 'sent', 'failed'];
+    }
+
+    function isValidChannelCounter(data, day, channel) {
+      return data.keys().hasAll(['day', 'channel', 'count', 'formStarts', 'updatedAt'])
+        && data.keys().hasOnly(['day', 'channel', 'count', 'formStarts', 'updatedAt'])
+        && data.day == day
+        && data.channel == channel
+        && data.count is int
+        && data.count >= 0
+        && data.formStarts is int
+        && data.formStarts >= 0
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFunnelEvent(data) {
+      return data.keys().hasAll(['type', 'day', 'channel', 'utm', 'referredBy', 'landingPath', 'createdAt'])
+        && data.keys().hasOnly(['type', 'day', 'channel', 'utm', 'referredBy', 'landingPath', 'createdAt'])
+        && data.type == 'form_started'
+        && isValidDay(data.day)
+        && isValidChannel(data.channel)
+        && isValidUtm(data.utm)
+        && data.referredBy is string
+        && data.referredBy.size() <= 15
+        && (data.referredBy == '' || isValidTicketNumber(data.referredBy))
+        && data.landingPath is string
+        && data.landingPath.size() <= 300
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidAdminRecord(data, adminEmail) {
+      return data.keys().hasAll(['email', 'role', 'status', 'revokedAtMs', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'role', 'status', 'expiresAt', 'lastSignInAt', 'revokedAtMs', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.email is string
+        && data.email == adminEmail.lower()
+        && data.email.size() >= 5
+        && data.email.size() <= 254
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && data.role is string
+        && data.role in ['owner', 'admin', 'editor', 'checkin', 'viewer']
+        && data.status is string
+        && data.status in ['invited', 'active', 'revoked']
+        && (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp)
+        && (!('lastSignInAt' in data) || data.lastSignInAt == null || data.lastSignInAt is timestamp)
+        && data.revokedAtMs is int
+        && data.revokedAtMs >= 0
+        && data.addedBy is string
+        && data.addedBy.size() >= 3
+        && data.addedBy.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll([
+          'whatsappCommunityUrl',
+          'dateLabel',
+          'timeLabel',
+          'datesConfirmed',
+          'countdownTargetIso',
+          'partners',
+          'registrationOpen',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'whatsappCommunityUrl',
+          'dateLabel',
+          'timeLabel',
+          'datesConfirmed',
+          'countdownTargetIso',
+          'partners',
+          'registrationOpen',
+          'updatedAt'
+        ])
+        && data.whatsappCommunityUrl is string && data.whatsappCommunityUrl.size() <= 500
+        && data.dateLabel is string && data.dateLabel.size() <= 120
+        && data.timeLabel is string && data.timeLabel.size() <= 120
+        && data.datesConfirmed is bool
+        && data.countdownTargetIso is string && data.countdownTargetIso.size() <= 64
+        && data.partners is list && data.partners.size() <= 40
+        && (data.partners.size() == 0 || data.partners[0] is map)
+        && data.registrationOpen is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOperationsSettings(data) {
+      return data.keys().hasAll(['senderName', 'replyToEmail', 'dailyEmailCap', 'updatedAt'])
+        && data.keys().hasOnly(['senderName', 'replyToEmail', 'dailyEmailCap', 'sessionRevokedBeforeMs', 'updatedAt'])
+        && data.senderName is string && data.senderName.size() <= 120
+        && data.replyToEmail is string && data.replyToEmail.size() <= 254
+        && data.dailyEmailCap is int && data.dailyEmailCap >= 0 && data.dailyEmailCap <= 100000
+        && (!('sessionRevokedBeforeMs' in data) || (data.sessionRevokedBeforeMs is int && data.sessionRevokedBeforeMs >= 0))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailSequence(data, sequenceId) {
+      return data.keys().hasAll(['id', 'name', 'description', 'active', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'active', 'updatedBy', 'updatedAt'])
+        && data.id is string && data.id == sequenceId && data.id in ['A', 'B']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.description is string && data.description.size() <= 500
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 5 && data.updatedBy.size() <= 254
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidEmailTemplate(data) {
+      return data.keys().hasAll(['name', 'subject', 'preheader', 'blocks', 'html', 'text', 'sequence', 'dayOffset', 'active', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'subject', 'preheader', 'blocks', 'html', 'text', 'sequence', 'dayOffset', 'active', 'updatedBy', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200
+        && data.preheader is string && data.preheader.size() <= 200
+        && data.blocks is list && data.blocks.size() <= 60
+        && (data.blocks.size() == 0 || data.blocks[0] is map)
+        && data.html is string && data.html.size() <= 92160
+        && data.text is string && data.text.size() <= 40000
+        && data.sequence is string && data.sequence in ['A', 'B', 'campaign']
+        && data.dayOffset is int && data.dayOffset >= 0 && data.dayOffset <= 365
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 5 && data.updatedBy.size() <= 254
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidEmailQueueItem(data) {
+      return data.keys().hasAll(['registrationId', 'templateId', 'to', 'subject', 'sendAt', 'status', 'retries', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['registrationId', 'templateId', 'sequence', 'campaignId', 'audienceLabel', 'to', 'subject', 'sendAt', 'status', 'retries', 'nextRetryAt', 'lastError', 'createdBy', 'createdAt', 'sentAt'])
+        && data.registrationId is string && data.registrationId.size() >= 1 && data.registrationId.size() <= 64
+        && data.templateId is string && data.templateId.size() >= 1 && data.templateId.size() <= 128
+        && (!('sequence' in data) || (data.sequence is string && data.sequence.size() <= 24))
+        && (!('campaignId' in data) || (data.campaignId is string && data.campaignId.size() <= 128))
+        && (!('audienceLabel' in data) || (data.audienceLabel is string && data.audienceLabel.size() <= 120))
+        && data.to is string && data.to.size() >= 5 && data.to.size() <= 254
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200
+        && data.sendAt is timestamp
+        && data.status is string && data.status in ['pending', 'sending', 'sent', 'failed', 'skipped']
+        && data.retries is int && data.retries >= 0 && data.retries <= 5
+        && (!('nextRetryAt' in data) || data.nextRetryAt == null || data.nextRetryAt is timestamp)
+        && (!('lastError' in data) || (data.lastError is string && data.lastError.size() <= 500))
+        && data.createdBy is string && data.createdBy.size() >= 5 && data.createdAt is timestamp
+        && data.createdBy.size() <= 254
+        && (!('sentAt' in data) || data.sentAt == null || data.sentAt is timestamp);
+    }
+
+    function isValidEmailLog(data) {
+      return data.keys().hasAll(['email', 'type', 'status', 'sentAt'])
+        && data.keys().hasOnly(['registrationId', 'templateId', 'sequence', 'campaignId', 'email', 'subject', 'type', 'channel', 'stage', 'status', 'messageId', 'error', 'sentAt', 'openedAt', 'clickedAt', 'bouncedAt'])
+        && (!('registrationId' in data) || (data.registrationId is string && data.registrationId.size() <= 64))
+        && (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 128))
+        && (!('sequence' in data) || (data.sequence is string && data.sequence.size() <= 24))
+        && (!('campaignId' in data) || (data.campaignId is string && data.campaignId.size() <= 128))
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254
+        && (!('subject' in data) || (data.subject is string && data.subject.size() <= 200))
+        && data.type is string && data.type.size() >= 1 && data.type.size() <= 40
+        && (!('channel' in data) || (data.channel is string && data.channel.size() <= 64))
+        && (!('stage' in data) || (data.stage is string && data.stage.size() <= 32))
+        && data.status is string && data.status in ['pending', 'sent', 'opened', 'bounced', 'failed']
+        && (!('messageId' in data) || (data.messageId is string && data.messageId.size() <= 256))
+        && (!('error' in data) || (data.error is string && data.error.size() <= 500))
+        && data.sentAt is timestamp
+        && (!('openedAt' in data) || data.openedAt == null || data.openedAt is timestamp)
+        && (!('clickedAt' in data) || data.clickedAt == null || data.clickedAt is timestamp)
+        && (!('bouncedAt' in data) || data.bouncedAt == null || data.bouncedAt is timestamp);
+    }
+
+    function isValidEmailEvent(data) {
+      return data.keys().hasAll(['type', 'logId', 'createdAt'])
+        && data.keys().hasOnly(['type', 'logId', 'registrationId', 'templateId', 'sequence', 'channel', 'stage', 'url', 'createdAt'])
+        && data.type is string && data.type in ['open', 'click', 'bounce', 'unsubscribe']
+        && data.logId is string && data.logId.size() >= 1 && data.logId.size() <= 128
+        && (!('registrationId' in data) || (data.registrationId is string && data.registrationId.size() <= 64))
+        && (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 128))
+        && (!('sequence' in data) || (data.sequence is string && data.sequence.size() <= 24))
+        && (!('channel' in data) || (data.channel is string && data.channel.size() <= 64))
+        && (!('stage' in data) || (data.stage is string && data.stage.size() <= 32))
+        && (!('url' in data) || (data.url is string && data.url.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidAuditLogEntry(data) {
+      return data.keys().hasAll(['timestamp', 'adminEmail', 'action', 'target', 'ip', 'device'])
+        && data.keys().hasOnly(['timestamp', 'adminEmail', 'action', 'target', 'ip', 'device'])
+        && data.timestamp is timestamp
+        && data.timestamp == request.time
+        && data.adminEmail is string && data.adminEmail.size() >= 5 && data.adminEmail.size() <= 254
+        && data.action is string
+        && data.action in [
+          'login',
+          'denied_login',
+          'export',
+          'resend',
+          'delete',
+          'template_edit',
+          'settings_change',
+          'campaign_send',
+          'reveal_pii',
+          'admin_change',
+          'team_invite',
+          'team_role_change',
+          'team_expiry_change',
+          'team_revoke',
+          'signout_everywhere'
+        ]
+        && data.target is string && data.target.size() <= 200
+        && data.ip is string && data.ip.size() <= 64
+        && data.device is string && data.device.size() <= 180;
+    }
+
+    match /registrations/{registrationId} {
+      // Viewers are explicitly denied PII access in Firestore rules
+      allow get, list: if isNonViewerTeamMember();
+      allow create: if isOwnerOrAdmin() || (
+        isValidRegistrationId(registrationId)
+        && isValidPublicRegistrationCreate(incoming())
+        && existsAfter(/databases/$(database)/documents/tickets/$(incoming().ticketNumber))
+      );
+      allow update: if isValidRegistration(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().ticketNumber == existing().ticketNumber
+        && incoming().email == existing().email
+        && (
+          (isOwnerOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsapp', 'stage', 'industry', 'challenge', 'attendance', 'emailStatus', 'sequence', 'unsubscribed', 'unsubscribedAt', 'unsubscribeToken']))
+          || (isEmailManagerOrAbove() && incoming().diff(existing()).affectedKeys().hasOnly(['emailStatus', 'unsubscribeToken']))
+          || ((isOwnerOrAdmin() || isCheckinRole()) && incoming().diff(existing()).affectedKeys().hasOnly(['attendance']))
+          || (
+            isValidRegistrationId(registrationId)
+            && 'unsubscribeToken' in existing()
+            && existing().unsubscribeToken is string
+            && existing().unsubscribeToken.size() >= 32
+            && incoming().diff(existing()).affectedKeys().hasOnly(['unsubscribed', 'unsubscribedAt'])
+            && incoming().unsubscribed == true
+            && incoming().unsubscribedAt == request.time
+            && existsAfter(/databases/$(database)/documents/unsubscribeTokens/$(existing().unsubscribeToken))
+          )
+        );
+      // Only Owners can permanently delete registrants
+      allow delete: if isOwner();
+    }
+
+    match /unsubscribeTokens/{token} {
+      allow get, list: if isOwnerOrAdmin();
+      allow create: if isValidId(token)
+        && token.size() >= 32
+        && incoming().keys().hasAll(['registrationId', 'createdAt'])
+        && incoming().keys().hasOnly(['registrationId', 'createdAt'])
+        && isValidRegistrationId(incoming().registrationId)
+        && incoming().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId)).data.unsubscribed == true;
+      allow update, delete: if false;
+    }
+
+    match /registration_stats/{statId} {
+      allow get, list: if isAnyTeamMember();
+      allow create: if isOwnerOrAdmin() || (
+        isValidRegistrationId(statId)
+        && isValidRegistrationStat(incoming())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/registrations/$(statId))
+      );
+      allow update: if isValidRegistrationStat(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().channel == existing().channel
+        && incoming().selfReportedSource == existing().selfReportedSource
+        && incoming().referredBy == existing().referredBy
+        && (
+          (isOwnerOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'industry', 'attendance', 'emailStatus']))
+          || (isEmailManagerOrAbove() && incoming().diff(existing()).affectedKeys().hasOnly(['emailStatus']))
+          || (isCheckinRole() && incoming().diff(existing()).affectedKeys().hasOnly(['attendance']))
+        );
+      allow delete: if isOwner();
+    }
+
+    match /tickets/{ticketNumber} {
+      allow get: if isAnyTeamMember() || isValidTicketNumber(ticketNumber);
+      allow list: if isOwnerOrAdmin() || isCheckinRole();
+      allow create: if isOwnerOrAdmin() || (
+        isValidTicketNumber(ticketNumber)
+        && isValidPublicTicket(incoming())
+        && incoming().ticketNumber == ticketNumber
+        && existsAfter(/databases/$(database)/documents/registrations/$(incoming().registrationId))
+      );
+      allow update: if isOwnerOrAdmin();
+      allow delete: if isOwner();
+    }
+
+    match /confirmation_resends/{resendId} {
+      allow get, list: if isEmailManagerOrAbove();
+      allow create: if (isEmailManagerOrAbove() && isValidId(resendId) && isValidConfirmationResend(incoming()))
+        || (isValidId(resendId) && isValidConfirmationResend(incoming()) && incoming().status == 'pending');
+      allow update, delete: if isOwnerOrAdmin();
+    }
+
+    match /{path=**}/channels/{channel} {
+      allow get, list: if isOwnerOrAdmin() || isViewerRole();
+    }
+
+    match /visits/{day} {
+      allow get, list: if isOwnerOrAdmin() || isViewerRole();
+      allow write: if isOwnerOrAdmin();
+    }
+
+    match /visits/{day}/channels/{channel} {
+      allow get: if isOwnerOrAdmin() || isViewerRole() || (isValidDay(day) && isValidChannel(channel));
+      allow list: if isOwnerOrAdmin() || isViewerRole();
+      allow delete: if isOwner();
+      allow create: if isOwnerOrAdmin() || (
+        isValidDay(day)
+        && isValidChannel(channel)
+        && isValidChannelCounter(incoming(), day, channel)
+        && (
+          (incoming().count == 1 && incoming().formStarts == 0)
+          || (incoming().count == 0 && incoming().formStarts == 1)
+        )
+      );
+      allow update: if isOwnerOrAdmin() || (
+        isValidDay(day)
+        && isValidChannel(channel)
+        && isValidChannelCounter(incoming(), day, channel)
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt'])
+            && incoming().count == existing().count + 1
+            && incoming().formStarts == existing().formStarts
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['formStarts', 'updatedAt'])
+            && incoming().formStarts == existing().formStarts + 1
+            && incoming().count == existing().count
+          )
+        )
+      );
+    }
+
+    match /funnel_events/{eventId} {
+      allow get, list: if isOwnerOrAdmin() || isViewerRole();
+      allow create: if isOwnerOrAdmin() || (isValidId(eventId) && isValidFunnelEvent(incoming()));
+      allow update, delete: if isOwner();
+    }
+
+    match /admins/{adminEmail} {
+      allow get: if isOwner() || (isVerifiedUser() && callerEmail() == adminEmail.lower());
+      allow list: if isOwner();
+      allow create: if isOwner()
+        && isValidAdminRecord(incoming(), adminEmail)
+        && incoming().createdAt == request.time
+        && (adminEmail.lower() != 'kickstartcong@gmail.com' || incoming().role == 'owner');
+      allow update: if isValidAdminRecord(incoming(), adminEmail)
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'expiresAt', 'lastSignInAt', 'revokedAtMs', 'addedBy', 'updatedAt'])
+            && (adminEmail.lower() != 'kickstartcong@gmail.com' || (incoming().role == 'owner' && incoming().status != 'revoked'))
+            && (callerEmail() != adminEmail.lower() || (incoming().role == existing().role && incoming().status == existing().status))
+          )
+          || (
+            isVerifiedUser()
+            && callerEmail() == adminEmail.lower()
+            && isActiveAdminData(existing())
+            && incoming().role == existing().role
+            && incoming().status == 'active'
+            && incoming().lastSignInAt == request.time
+            && incoming().updatedAt == request.time
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastSignInAt', 'updatedAt'])
+              || (!('revokedAtMs' in existing()) && incoming().revokedAtMs == 0 && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastSignInAt', 'revokedAtMs', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isOwner()
+        && adminEmail.lower() != 'kickstartcong@gmail.com'
+        && callerEmail() != adminEmail.lower()
+        && existing().role != 'owner';
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'public'
+        || (settingId == 'operations' && isOwnerOrAdmin());
+      allow list: if isOwner();
+      allow create: if (settingId == 'public' && isOwnerOrAdmin() && isValidPublicSettings(incoming()))
+        || (settingId == 'operations' && isValidOperationsSettings(incoming()) && (
+          isOwner()
+          || (isOwnerOrAdmin() && (!('sessionRevokedBeforeMs' in incoming()) || incoming().sessionRevokedBeforeMs == 0))
+        ));
+      allow update: if (settingId == 'public' && isOwnerOrAdmin() && isValidPublicSettings(incoming()))
+        || (settingId == 'operations' && isValidOperationsSettings(incoming()) && (
+          isOwner()
+          || (
+            isOwnerOrAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['senderName', 'replyToEmail', 'dailyEmailCap', 'updatedAt'])
+          )
+        ));
+      allow delete: if false;
+    }
+
+    match /emailSequences/{sequenceId} {
+      allow get, list: if isEmailManagerOrAbove();
+      allow create, update: if isEmailManagerOrAbove()
+        && sequenceId in ['A', 'B']
+        && isValidEmailSequence(incoming(), sequenceId);
+      allow delete: if false;
+    }
+
+    match /email_logs/{logId} {
+      allow get, list: if isEmailManagerOrAbove();
+      allow create: if isEmailManagerOrAbove() && isValidId(logId) && isValidEmailLog(incoming());
+      allow update: if isEmailManagerOrAbove()
+        && isValidId(logId)
+        && isValidEmailLog(incoming())
+        && incoming().email == existing().email
+        && incoming().sentAt == existing().sentAt;
+      allow delete: if isOwnerOrAdmin();
+    }
+
+    match /email_events/{eventId} {
+      allow get, list: if isEmailManagerOrAbove();
+      allow create: if isValidId(eventId) && isValidEmailEvent(incoming());
+      allow update, delete: if false;
+    }
+
+    match /emailTemplates/{templateId} {
+      allow get, list: if isEmailManagerOrAbove();
+      allow create, update: if isEmailManagerOrAbove() && isValidId(templateId) && isValidEmailTemplate(incoming());
+      allow delete: if isOwnerOrAdmin();
+    }
+
+    match /emailQueue/{queueId} {
+      allow get, list: if isEmailManagerOrAbove();
+      allow create, update: if isEmailManagerOrAbove() && isValidId(queueId) && isValidEmailQueueItem(incoming());
+      allow delete: if isOwnerOrAdmin();
+    }
+
+    match /auditLog/{logId} {
+      allow get, list: if isOwnerOrAdmin();
+      allow create: if isValidId(logId)
+        && isValidAuditLogEntry(incoming())
+        && isVerifiedUser()
+        && incoming().adminEmail == callerEmail()
+        && (isAnyTeamMember() || incoming().action == 'denied_login');
+      allow update, delete: if false;
+    }
+
+    match /liveActivity/{activityId} {
+      allow get: if isValidId(activityId) || isAnyTeamMember();
+      allow list: if isAnyTeamMember();
+      allow create, update, delete: if isOwnerOrAdmin();
+    }
+  }
+}

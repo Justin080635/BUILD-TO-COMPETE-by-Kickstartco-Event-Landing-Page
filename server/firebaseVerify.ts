@@ -2,9 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAppCheck } from 'firebase-admin/app-check';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFirebaseAppletConfig } from './config.ts';
 
 export type AdminRole = 'owner' | 'admin' | 'editor' | 'checkin' | 'viewer';
 export type TeamMemberStatus = 'invited' | 'active' | 'revoked';
@@ -28,19 +26,11 @@ interface FirestoreAdminDocLookup {
   revokedAtMs: number;
 }
 
-interface FirebaseAppletConfig {
-  projectId: string;
-  firestoreDatabaseId?: string;
-}
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const configPath = path.resolve(__dirname, '..', 'firebase-applet-config.json');
-const firebaseConfig: FirebaseAppletConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+const firebaseConfig = readFirebaseAppletConfig() ?? { projectId: '' };
 
 const adminApp = getApps().length
   ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
+  : initializeApp(firebaseConfig.projectId ? { projectId: firebaseConfig.projectId } : undefined);
 
 const adminAuth = getAuth(adminApp);
 const adminAppCheck = getAppCheck(adminApp);

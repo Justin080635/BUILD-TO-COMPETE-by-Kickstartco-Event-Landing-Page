@@ -13,7 +13,266 @@ import { useEventSettings } from '../contexts/EventSettingsContext';
 import { useCountdown } from '../hooks/useCountdown';
 import { CountUpNumber } from './CountUpNumber';
 import type { HeroTestImage, HeroTestRenderConfig } from './HeroTester';
-import { HeroChess3DBackground } from './HeroChess3DBackground';
+
+interface RingPosition {
+  id: string;
+  cx: number;
+  cy: number;
+  featured?: boolean;
+  floatX: number;
+  floatY: number;
+  duration: number;
+  delay: number;
+}
+
+const HERO_RINGS: RingPosition[] = [
+  { id: 'r1', cx: 8, cy: 18, floatX: 7, floatY: -9, duration: 9.5, delay: 0.2 },
+  { id: 'r2', cx: 21, cy: 14, floatX: -6, floatY: 8, duration: 11.2, delay: 1.1 },
+  { id: 'r3', cx: 36, cy: 11, floatX: 8, floatY: 6, duration: 10.4, delay: 0.6 },
+  { id: 'r4', cx: 64, cy: 11, floatX: -8, floatY: -7, duration: 12.0, delay: 1.8 },
+  { id: 'r5', cx: 79, cy: 15, floatX: 6, floatY: 9, duration: 9.8, delay: 0.4 },
+  { id: 'r6', cx: 92, cy: 20, floatX: -7, floatY: -8, duration: 11.6, delay: 2.1 },
+  { id: 'r7', cx: 12, cy: 40, floatX: 9, floatY: 7, duration: 10.8, delay: 1.4 },
+  { id: 'r8', cx: 26, cy: 36, floatX: -7, floatY: -9, duration: 12.4, delay: 0.9 },
+  { id: 'r9', cx: 74, cy: 36, floatX: 7, floatY: -8, duration: 10.1, delay: 1.6 },
+  { id: 'r10', cx: 88, cy: 41, floatX: -8, floatY: 8, duration: 11.9, delay: 0.3 },
+  { id: 'r11', cx: 8, cy: 64, floatX: 6, floatY: -10, duration: 9.6, delay: 2.3 },
+  { id: 'r12', cx: 22, cy: 66, floatX: -8, floatY: 7, duration: 12.2, delay: 0.8 },
+  { id: 'r13', cx: 78, cy: 60, featured: true, floatX: 5, floatY: -11, duration: 7.5, delay: 0 },
+  { id: 'r14', cx: 91, cy: 66, floatX: -6, floatY: -8, duration: 10.6, delay: 1.5 },
+  { id: 'r15', cx: 16, cy: 84, floatX: 8, floatY: -7, duration: 11.4, delay: 0.5 },
+  { id: 'r16', cx: 36, cy: 86, floatX: -6, floatY: -9, duration: 10.0, delay: 1.9 },
+  { id: 'r17', cx: 64, cy: 86, floatX: 7, floatY: 7, duration: 12.6, delay: 1.2 },
+  { id: 'r18', cx: 84, cy: 84, floatX: -7, floatY: -8, duration: 9.9, delay: 0.7 },
+];
+
+const HERO_MOTES = [
+  { id: 'm1', x: 14, y: 28, size: 4, duration: 8.5, delay: 0.2 },
+  { id: 'm2', x: 84, y: 24, size: 3, duration: 9.8, delay: 1.4 },
+  { id: 'm3', x: 19, y: 74, size: 3.5, duration: 7.9, delay: 0.8 },
+  { id: 'm4', x: 75, y: 52, size: 4.5, duration: 8.2, delay: 2.0 },
+  { id: 'm5', x: 88, y: 76, size: 3, duration: 10.4, delay: 0.5 },
+  { id: 'm6', x: 29, y: 82, size: 3, duration: 9.1, delay: 1.7 },
+  { id: 'm7', x: 70, y: 80, size: 4, duration: 8.8, delay: 2.4 },
+];
+
+function HeroPurpleGlowLayers({
+  ringsDriftY,
+  featuredDriftY,
+  isPhoneFrame,
+  shouldReduceMotion,
+}: {
+  ringsDriftY: MotionValue<number>;
+  featuredDriftY: MotionValue<number>;
+  isPhoneFrame: boolean;
+  shouldReduceMotion: boolean;
+}) {
+  return (
+    <>
+      {/* Ambient breathing top spotlight beam */}
+      <motion.div
+        aria-hidden="true"
+        animate={
+          shouldReduceMotion
+            ? undefined
+            : {
+                opacity: [0.8, 1, 0.8],
+                scale: [1, 1.06, 1],
+              }
+        }
+        transition={{ duration: 8.5, repeat: Infinity, ease: 'easeInOut' }}
+        className="pointer-events-none absolute -top-32 left-1/2 h-[520px] w-[680px] -translate-x-1/2 bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.28)_0%,rgba(91,33,182,0.12)_40%,transparent_72%)] blur-2xl"
+      />
+
+      {/* Soft lateral ambient violet mist */}
+      <motion.div
+        aria-hidden="true"
+        animate={
+          shouldReduceMotion
+            ? undefined
+            : {
+                x: [0, 24, -14, 0],
+                y: [0, -18, 12, 0],
+                opacity: [0.55, 0.85, 0.55],
+              }
+        }
+        transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
+        className="pointer-events-none absolute right-[8%] top-[24%] h-[280px] w-[280px] rounded-full bg-[#7C3AED]/18 blur-[100px] sm:h-[360px] sm:w-[360px]"
+      />
+
+      {/* Saturated market ring field: gently drifting dim rings with ONE glowing magnetic purple ring */}
+      <motion.div
+        aria-hidden="true"
+        style={{ y: ringsDriftY }}
+        className="pointer-events-none absolute inset-0 mx-auto max-w-7xl"
+      >
+        {HERO_RINGS.map((ring) => {
+          if (ring.featured) {
+            return (
+              <motion.div
+                key={ring.id}
+                style={{
+                  left: `${ring.cx}%`,
+                  top: `${ring.cy}%`,
+                  y: featuredDriftY,
+                }}
+                className={`absolute h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 ${
+                  isPhoneFrame ? '' : 'sm:h-[92px] sm:w-[92px]'
+                }`}
+              >
+                <motion.div
+                  animate={
+                    shouldReduceMotion
+                      ? undefined
+                      : {
+                          x: [0, ring.floatX, -ring.floatX * 0.6, 0],
+                          y: [0, ring.floatY, -ring.floatY * 0.5, 0],
+                          scale: [1, 1.05, 0.98, 1],
+                        }
+                  }
+                  transition={{
+                    duration: ring.duration,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                  className="relative h-full w-full rounded-full border-2 border-[#A78BFA] bg-[#8B5CF6]/18 shadow-[0_0_64px_rgba(139,92,246,0.9),0_0_26px_rgba(139,92,246,0.65),inset_0_0_22px_rgba(139,92,246,0.4)]"
+                >
+                  {/* Slow rotating dashed orbital highlight */}
+                  {!shouldReduceMotion && (
+                    <motion.span
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 18, repeat: Infinity, ease: 'linear' }}
+                      className="absolute -inset-3 rounded-full border border-dashed border-[#C4B5FD]/40"
+                    />
+                  )}
+                  {shouldReduceMotion && (
+                    <span className="absolute -inset-3 rounded-full border border-[#8B5CF6]/35" />
+                  )}
+
+                  {/* Staggered expanding sonar pulse waves */}
+                  {!shouldReduceMotion && (
+                    <>
+                      <motion.span
+                        animate={{
+                          scale: [1, 1.85],
+                          opacity: [0.55, 0],
+                        }}
+                        transition={{
+                          duration: 3.6,
+                          repeat: Infinity,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        className="absolute inset-0 rounded-full border border-[#A78BFA]/70"
+                      />
+                      <motion.span
+                        animate={{
+                          scale: [1, 1.85],
+                          opacity: [0.45, 0],
+                        }}
+                        transition={{
+                          duration: 3.6,
+                          delay: 1.8,
+                          repeat: Infinity,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        className="absolute inset-0 rounded-full border border-[#8B5CF6]/60"
+                      />
+                    </>
+                  )}
+                </motion.div>
+              </motion.div>
+            );
+          }
+
+          return (
+            <div
+              key={ring.id}
+              style={{
+                left: `${ring.cx}%`,
+                top: `${ring.cy}%`,
+              }}
+              className={`absolute h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 ${
+                isPhoneFrame ? '' : 'sm:h-[92px] sm:w-[92px]'
+              }`}
+            >
+              <motion.div
+                animate={
+                  shouldReduceMotion
+                    ? undefined
+                    : {
+                        x: [0, ring.floatX, -ring.floatX * 0.6, 0],
+                        y: [0, ring.floatY, -ring.floatY * 0.5, 0],
+                        opacity: [0.55, 1, 0.7, 0.55],
+                      }
+                }
+                transition={{
+                  duration: ring.duration,
+                  delay: ring.delay,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                }}
+                className="h-full w-full rounded-full border border-white/[0.09]"
+              />
+            </div>
+          );
+        })}
+
+        {/* Sparse drifting violet light motes around the periphery */}
+        {!shouldReduceMotion &&
+          HERO_MOTES.map((mote) => (
+            <motion.span
+              key={mote.id}
+              style={{
+                left: `${mote.x}%`,
+                top: `${mote.y}%`,
+                width: `${mote.size}px`,
+                height: `${mote.size}px`,
+              }}
+              animate={{
+                y: [0, -26, 0],
+                x: [0, 10, -8, 0],
+                opacity: [0.15, 0.65, 0.15],
+              }}
+              transition={{
+                duration: mote.duration,
+                delay: mote.delay,
+                repeat: Infinity,
+                ease: 'easeInOut',
+              }}
+              className="absolute rounded-full bg-[#C4B5FD] shadow-[0_0_12px_rgba(167,139,250,0.85)]"
+            />
+          ))}
+      </motion.div>
+
+      {/* Curved purple light arc rising from bottom edge */}
+      <motion.div
+        aria-hidden="true"
+        animate={
+          shouldReduceMotion
+            ? undefined
+            : {
+                opacity: [0.78, 1, 0.78],
+                scale: [1, 1.025, 1],
+              }
+        }
+        transition={{ duration: 7.5, repeat: Infinity, ease: 'easeInOut' }}
+        className="pointer-events-none absolute -bottom-56 left-1/2 h-[380px] w-[145%] -translate-x-1/2 rounded-[100%] bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.4)_0%,rgba(91,33,182,0.2)_35%,transparent_72%)] blur-2xl"
+      />
+      <motion.div
+        aria-hidden="true"
+        animate={
+          shouldReduceMotion
+            ? undefined
+            : {
+                opacity: [0.65, 0.95, 0.65],
+              }
+        }
+        transition={{ duration: 6.5, repeat: Infinity, ease: 'easeInOut' }}
+        className="pointer-events-none absolute -bottom-52 left-1/2 h-[360px] w-[140%] -translate-x-1/2 rounded-[100%] border-t-[1.5px] border-[#A78BFA]/75 shadow-[0_-18px_80px_rgba(139,92,246,0.45)]"
+      />
+    </>
+  );
+}
 
 function HeroTestImageBackdrop({
   image,
@@ -78,6 +337,8 @@ export function Hero({ testOverlay = null }: { testOverlay?: HeroTestRenderConfi
     offset: ['start start', 'end start'],
   });
 
+  const ringsDriftY = useTransform(scrollYProgress, [0, 1], [0, shouldReduceMotion ? 0 : 88]);
+  const featuredDriftY = useTransform(scrollYProgress, [0, 1], [0, shouldReduceMotion ? 0 : -56]);
   const imageParallaxY = useTransform(scrollYProgress, [0, 1], [-28, shouldReduceMotion ? -28 : 48]);
 
   const prefixWords = eventConfig.hero.headlinePrefix.trim().split(/\s+/);
@@ -127,7 +388,9 @@ export function Hero({ testOverlay = null }: { testOverlay?: HeroTestRenderConfi
               />
             )}
             {testOverlay.compareLeftImage?.settings.purpleGlow && (
-              <HeroChess3DBackground
+              <HeroPurpleGlowLayers
+                ringsDriftY={ringsDriftY}
+                featuredDriftY={featuredDriftY}
                 isPhoneFrame={isPhoneFrame}
                 shouldReduceMotion={Boolean(shouldReduceMotion)}
               />
@@ -149,7 +412,9 @@ export function Hero({ testOverlay = null }: { testOverlay?: HeroTestRenderConfi
               />
             )}
             {testOverlay.compareRightImage?.settings.purpleGlow && (
-              <HeroChess3DBackground
+              <HeroPurpleGlowLayers
+                ringsDriftY={ringsDriftY}
+                featuredDriftY={featuredDriftY}
                 isPhoneFrame={isPhoneFrame}
                 shouldReduceMotion={Boolean(shouldReduceMotion)}
               />
@@ -169,8 +434,16 @@ export function Hero({ testOverlay = null }: { testOverlay?: HeroTestRenderConfi
         )
       )}
 
+      {/* Subtle dot-grid texture */}
+      <div
+        aria-hidden="true"
+        className="dot-grid-bg pointer-events-none absolute inset-0 opacity-55 [mask-image:radial-gradient(ellipse_at_center,black_22%,transparent_78%)]"
+      />
+
       {showDefaultPurpleGlow && (
-        <HeroChess3DBackground
+        <HeroPurpleGlowLayers
+          ringsDriftY={ringsDriftY}
+          featuredDriftY={featuredDriftY}
           isPhoneFrame={isPhoneFrame}
           shouldReduceMotion={Boolean(shouldReduceMotion)}
         />

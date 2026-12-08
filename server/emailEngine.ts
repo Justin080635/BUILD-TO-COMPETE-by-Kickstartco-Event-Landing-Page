@@ -1,7 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, Timestamp, type Firestore } from 'firebase-admin/firestore';
@@ -11,21 +8,13 @@ import {
   type EmailBlock,
   type MergeTagValues,
 } from '../src/utils/emailBuilder.ts';
+import { readFirebaseAppletConfig } from './config.ts';
 
-interface FirebaseAppletConfig {
-  projectId: string;
-  apiKey?: string;
-  firestoreDatabaseId?: string;
-}
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const configPath = path.resolve(__dirname, '..', 'firebase-applet-config.json');
-const firebaseConfig: FirebaseAppletConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+const firebaseConfig = readFirebaseAppletConfig() ?? { projectId: '' };
 
 const adminApp = getApps().length
   ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
+  : initializeApp(firebaseConfig.projectId ? { projectId: firebaseConfig.projectId } : undefined);
 
 const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
 const adminDb: Firestore = getFirestore(adminApp, databaseId);
